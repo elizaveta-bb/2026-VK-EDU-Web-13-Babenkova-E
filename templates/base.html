@@ -8,6 +8,9 @@
     {% if user.is_authenticated %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
     <script src="{% static 'core/js/interactions.js' %}" defer></script>
 
+    <script src="{% static 'core/js/search.js' %}" defer></script>
+    {% block scripts %}{% endblock %}
+
     <title>{% block title %}AskBabenkova — вопросы и ответы{% endblock %}</title>
 
     <link rel="icon" type="image/svg+xml"
@@ -23,12 +26,16 @@
             AskBabenkova
         </a>
 
-        <form role="search" method="get"
-              action="{% url 'questions:index' %}">
-            <input type="search"
-                   name="q"
-                   placeholder="Поиск вопросов"
-                   aria-label="Поиск вопросов">
+        <form role="search" method="get" class="site-search"
+              action="{% url 'questions:search' %}"
+              data-suggestions-url="{% url 'questions:search_suggestions' %}">
+            <div class="search-input">
+                <input type="search" name="q" value="{{ search_query }}" maxlength="100"
+                       placeholder="Поиск вопросов" aria-label="Поиск вопросов"
+                       autocomplete="off" aria-controls="search-suggestions">
+                <ul id="search-suggestions" class="search-suggestions" aria-label="Подсказки поиска" hidden></ul>
+                <span class="visually-hidden" data-search-status role="status"></span>
+            </div>
             <button type="submit">Найти</button>
         </form>
 
@@ -71,11 +78,19 @@
             <h2>Популярные теги</h2>
             <p>
                 {% for tag in popular_tags %}
-                    <a href="{{ tag.get_absolute_url }}">{{ tag.name }}</a>{% if not forloop.last %} · {% endif %}
+                    <a href="{{ tag.url }}">{{ tag.name }}</a>{% if not forloop.last %} · {% endif %}
                 {% empty %}
                     Пока нет популярных тегов.
                 {% endfor %}
             </p>
+            <h2>Лучшие участники</h2>
+            <ul class="list-unstyled">
+                {% for member in best_members %}
+                    <li>{{ member.name }}</li>
+                {% empty %}
+                    <li>За последнюю неделю пока нет публикаций.</li>
+                {% endfor %}
+            </ul>
         </aside>
     </div>
 

@@ -1,4 +1,12 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block scripts %}
+    {% if centrifugo_ws_path %}
+        <script src="{% static 'core/vendor/centrifuge/centrifuge.js' %}" defer></script>
+        <script src="{% static 'core/js/realtime.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
 
 {% block title %}{{ question.title }} — AskBabenkova{% endblock %}
 
@@ -9,22 +17,33 @@
 
     {% include "includes/question_card.html" with question=question detailed=True %}
 
-    <section id="answers" aria-labelledby="answers-heading">
+    {% url 'questions:realtime_answer' question.pk 0 as answer_fragment_url %}
+    <section id="answers" aria-labelledby="answers-heading"
+             data-question-id="{{ question.pk }}" data-page="{{ page_obj.number }}"
+             data-ws-path="{{ centrifugo_ws_path }}"
+             data-token-url="{% url 'questions:connection_token' %}"
+             data-answer-url="{{ answer_fragment_url }}">
         <h2 id="answers-heading" class="fs-4 mt-4 mb-3">
             Ответы
         </h2>
 
         <p class="text-secondary">
-            Всего ответов: {{ question.answers_count }}
+            Всего ответов: <span data-answer-count>{{ question.answers_count }}</span>
         </p>
 
-        {% for answer in page_obj %}
-            {% include "includes/answer_card.html" with answer=answer %}
-        {% empty %}
-            <p>Пока нет ни одного ответа к этому вопросу.</p>
-        {% endfor %}
+        <p class="alert alert-info" data-new-answer role="alert" hidden>
+            Появился новый ответ. <a data-new-answer-link>Открыть ответ</a>
+        </p>
 
-        {% include "includes/pagination.html" %}
+        <div data-answer-list>
+            {% for answer in page_obj %}
+                {% include "includes/answer_card.html" with answer=answer %}
+            {% empty %}
+                <p data-no-answers>Пока нет ни одного ответа к этому вопросу.</p>
+            {% endfor %}
+        </div>
+
+        <div data-answer-pagination>{% include "includes/pagination.html" %}</div>
     </section>
     <section aria-labelledby="answer-form-heading" class="border-top pt-4">
         <h2 id="answer-form-heading" class="fs-4 mb-3">

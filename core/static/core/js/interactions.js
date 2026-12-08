@@ -27,63 +27,70 @@ async function postAction(url, fields) {
     return data;
 }
 
-document.querySelectorAll("[data-vote-url]").forEach((widget) => {
+document.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-value]");
+    const widget = button?.closest("[data-vote-url]");
+    if (!widget || button.disabled) return;
+
     const buttons = [...widget.querySelectorAll("[data-value]")];
-    widget.addEventListener("click", async (event) => {
-        const button = event.target.closest("[data-value]");
-        if (!button || button.disabled) return;
+    const originalVote = buttons.find((item) => item.getAttribute("aria-pressed") === "true");
+    let myVote = originalVote?.dataset.value;
+    buttons.forEach((item) => { item.disabled = true; });
 
-        const originalVote = buttons.find((item) => item.getAttribute("aria-pressed") === "true");
-        let myVote = originalVote?.dataset.value;
-        buttons.forEach((item) => { item.disabled = true; });
-
-        try {
-            const result = await postAction(widget.dataset.voteUrl, {
-                target_id: widget.dataset.targetId,
-                value: button.dataset.value,
-            });
-            if (!result) return;
-            widget.querySelector(".vote-count").textContent = result.rating;
-            myVote = String(result.my_vote);
-        } catch (error) {
-            window.alert(error.message);
-        } finally {
-            buttons.forEach((item) => {
-                const selected = item.dataset.value === myVote;
-                item.disabled = selected;
-                item.setAttribute("aria-pressed", String(selected));
-                item.classList.toggle("is-liked", selected && myVote === "1");
-                item.classList.toggle("is-disliked", selected && myVote === "-1");
-            });
-        }
-    });
+    try {
+        const result = await postAction(widget.dataset.voteUrl, {
+            target_id: widget.dataset.targetId,
+            value: button.dataset.value,
+        });
+        if (!result) return;
+        widget.querySelector(".vote-count").textContent = result.rating;
+        myVote = String(result.my_vote);
+    } catch (error) {
+        window.alert(error.message);
+    } finally {
+        buttons.forEach((item) => {
+            const selected = item.dataset.value === myVote;
+            item.disabled = selected;
+            item.setAttribute("aria-pressed", String(selected));
+            item.classList.toggle("is-liked", selected && myVote === "1");
+            item.classList.toggle("is-disliked", selected && myVote === "-1");
+        });
+    }
 });
 
-const correctInputs = [...document.querySelectorAll("[data-correct-url]")];
-correctInputs.forEach((input) => {
-    input.addEventListener("change", async () => {
-        const requested = input.checked;
-        correctInputs.forEach((item) => { item.disabled = true; });
+let updatingCorrectAnswer = false;
+document.addEventListener("change", async (event) => {
+    const input = event.target.closest("[data-correct-url]");
+    if (!input) return;
 
-        try {
-            const result = await postAction(input.dataset.correctUrl, {
-                question_id: input.dataset.questionId,
-                answer_id: input.dataset.answerId,
-                checked: requested ? "1" : "0",
-            });
-            if (!result) return;
+    if (updatingCorrectAnswer) {
+        input.checked = !input.checked;
+        return;
+    }
+    const correctInputs = () => document.querySelectorAll("[data-correct-url]");
+    updatingCorrectAnswer = true;
+    const requested = input.checked;
+    correctInputs().forEach((item) => { item.disabled = true; });
 
-            const correctIds = new Set(result.correct_answer_ids.map(String));
-            correctInputs.forEach((item) => {
-                item.checked = correctIds.has(item.dataset.answerId);
-                item.closest("article").classList.toggle("border-success", item.checked);
-                item.labels[0].classList.toggle("text-success", item.checked);
-            });
-        } catch (error) {
-            input.checked = !requested;
-            window.alert(error.message);
-        } finally {
-            correctInputs.forEach((item) => { item.disabled = false; });
-        }
-    });
+    try {
+        const result = await postAction(input.dataset.correctUrl, {
+            question_id: input.dataset.questionId,
+            answer_id: input.dataset.answerId,
+            checked: requested ? "1" : "0",
+        });
+        if (!result) return;
+
+        const correctIds = new Set(result.correct_answer_ids.map(String));
+        correctInputs().forEach((item) => {
+            item.checked = correctIds.has(item.dataset.answerId);
+            item.closest("article").classList.toggle("border-success", item.checked);
+            item.labels[0].classList.toggle("text-success", item.checked);
+        });
+    } catch (error) {
+        input.checked = !requested;
+        window.alert(error.message);
+    } finally {
+        updatingCorrectAnswer = false;
+        correctInputs().forEach((item) => { item.disabled = false; });
+    }
 });

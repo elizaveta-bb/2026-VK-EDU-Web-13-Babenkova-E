@@ -1,11 +1,21 @@
+from datetime import timedelta
+from uuid import uuid4
+
+import jwt
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods
+from django.template.loader import render_to_string
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
 
 from .forms import AnswerForm, CorrectAnswerForm, QuestionForm, VoteForm
 from .models import Answer, Question, Tag
+from .search import MAX_SEARCH_LENGTH, search_questions
+from .tasks import email_question_author, publish_new_answer
 from .utils import paginate
 
 
@@ -23,6 +33,25 @@ def hot(request):
     return question_list(request, "questions/hot.html", Question.objects.best())
 
 
+@require_GET
+def search(request):
+    query = request.GET.get("q", "").strip()[:MAX_SEARCH_LENGTH]
+    matches = search_questions(Question.objects.all(), query)
+    return question_list(request, "questions/search.html", matches, search_query=query)
+
+
+@require_GET
+def search_suggestions(request):
+    query = request.GET.get("q", "").strip()
+    matches = search_questions(Question.objects.all(), query, prefix=True)
+    return JsonResponse({
+        "results": [
+            {"title": question.title, "url": question.get_absolute_url()}
+            for question in matches.only("title")[:8]
+        ],
+    })
+
+
 def tag(request, tag_name):
     selected_tag = get_object_or_404(Tag, slug=tag_name.lower())
     questions = Question.objects.by_tag(selected_tag)
@@ -35,6 +64,7 @@ def render_question(request, question, form):
         "question": question,
         "page_obj": page,
         "form": form,
+        "centrifugo_ws_path": settings.CENTRIFUGO_WS_PATH if settings.CENTRIFUGO_TOKEN_SECRET else "",
     })
 
 
@@ -51,9 +81,49 @@ def add_answer(request, question):
     form = AnswerForm(request.POST, author=request.user, question=question)
     if form.is_valid():
         answer = form.save()
-        page = Answer.objects.page_for(answer)
-        return redirect(f"{question.get_absolute_url()}?page={page}#answer-{answer.pk}")
+        for task in (publish_new_answer, email_question_author):
+            transaction.on_commit(
+                lambda task=task: task.apply_async(args=[answer.pk], retry=False),
+                robust=True,
+            )
+        return redirect(answer_url(question, answer))
     return render_question(request, question, form)
+
+
+def answer_url(question, answer):
+    page = Answer.objects.page_for(answer)
+    return f"{question.get_absolute_url()}?page={page}#answer-{answer.pk}"
+
+
+@require_GET
+@never_cache
+def connection_token(request):
+    if not settings.CENTRIFUGO_TOKEN_SECRET:
+        return JsonResponse({"error": "Обновление ответов отключено."}, status=503)
+
+    subject = str(request.user.pk) if request.user.is_authenticated else f"guest:{uuid4().hex}"
+    token = jwt.encode(
+        {"sub": subject, "exp": timezone.now() + timedelta(minutes=15)},
+        settings.CENTRIFUGO_TOKEN_SECRET,
+        algorithm="HS256",
+    )
+    return JsonResponse({"token": token})
+
+
+@require_GET
+@never_cache
+def realtime_answer(request, question_id, answer_id):
+    question = get_object_or_404(Question, pk=question_id)
+    answer = get_object_or_404(Answer.objects.for_question(question, request.user), pk=answer_id)
+    page = paginate(question.answers.order_by("pk"), request)
+    return JsonResponse({
+        "html": render_to_string(
+            "includes/answer_card.html", {"answer": answer, "question": question}, request=request,
+        ),
+        "pagination": render_to_string("includes/pagination.html", {"page_obj": page}, request=request),
+        "count": page.paginator.count,
+        "url": answer_url(question, answer),
+    })
 
 
 @login_required

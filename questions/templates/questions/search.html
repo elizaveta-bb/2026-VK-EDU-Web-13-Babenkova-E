@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Поиск вопросов — AskBabenkova{% endblock %}
+
+{% block content %}
+    <h1 class="questions-title mb-3">Поиск вопросов</h1>
+    {% if search_query|length < 2 %}
+        <p>Введите минимум два символа.</p>
+    {% elif not page_obj.object_list %}
+        <p>По запросу «{{ search_query }}» ничего не найдено.</p>
+    {% else %}
+        {% include "includes/question_list.html" %}
+    {% endif %}
+{% endblock %}

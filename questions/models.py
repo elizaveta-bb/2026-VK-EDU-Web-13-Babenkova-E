@@ -1,9 +1,11 @@
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
+from .search import question_search_vector
 from .utils import PAGE_SIZE
 
 
@@ -104,7 +106,10 @@ class Question(models.Model):
     class Meta:
         verbose_name = "вопрос"
         verbose_name_plural = "вопросы"
-        indexes = [models.Index(fields=["-created_at", "-id"], name="question_newest_idx")]
+        indexes = [
+            models.Index(fields=["-created_at", "-id"], name="question_newest_idx"),
+            GinIndex(question_search_vector(), name="question_search_gin"),
+        ]
 
     def __str__(self):
         return self.title
