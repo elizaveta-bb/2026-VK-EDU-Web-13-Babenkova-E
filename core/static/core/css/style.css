@@ -327,3 +327,35 @@ aside h2:not(:first-child) {
         font-size: 18px;
     }
 }
+
+.search-input {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.search-suggestions {
+    position: absolute;
+    top: calc(100% + 4px);
+    inset-inline: 0;
+    z-index: 20;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    border: 1px solid #bfc8d6;
+    border-radius: 8px;
+    background: white;
+    box-shadow: 0 4px 12px #25334b24;
+}
+
+.search-suggestions a,
+.search-suggestions li > span {
+    display: block;
+    padding: 8px 12px;
+    overflow-wrap: anywhere;
+}
+
+.search-suggestions a:hover,
+.search-suggestions a:focus-visible {
+    background: #edf2ff;
+}

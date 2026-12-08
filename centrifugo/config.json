@@ -1,0 +1,17 @@
+{
+  "client": {
+    "allowed_origins": ["http://127.0.0.1:8000", "http://localhost:8000"]
+  },
+  "channel": {
+    "namespaces": [
+      {
+        "name": "answers",
+        "channel_regex": "^[0-9]+$",
+        "allow_subscribe_for_client": true,
+        "history_size": 30,
+        "history_ttl": "300s",
+        "force_recovery": true
+      }
+    ]
+  }
+}
